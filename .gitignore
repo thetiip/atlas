@@ -1,0 +1,6 @@
+data/raw/
+data/cordis/
+data/platform.db
+__pycache__/
+.env
+maroc_inventors_PCT_complete.xlsx

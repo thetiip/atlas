@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://server.arcgisonline.com https://cdnjs.cloudflare.com; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
+<meta name="referrer" content="same-origin">
+<title>Atlas · des compétences du Maroc</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <img src="logo.svg" alt="" width="44" height="44">
+    <div>
+      <h1>Atlas <span class="ar" lang="ar">أطلس</span></h1>
+      <p>des compétences du Maroc · universités, entreprises, diaspora</p>
+    </div>
+  </div>
+  <div class="filters">
+    <div class="chips" id="themeChips"></div>
+    <select id="subthemeSelect" aria-label="Sous-thème"><option value="">Tous les sous-thèmes</option></select>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-view="overview" class="active">Vue d'ensemble</button>
+  <button data-view="themes">Thématiques</button>
+  <button data-view="map">Carte</button>
+  <button data-view="experts">Experts</button>
+  <button data-view="network">Réseau</button>
+  <button data-view="gaps">Opportunités</button>
+  <button data-view="match" hidden>Constituer une équipe</button>
+  <button data-view="outputs">Publications &amp; brevets</button>
+  <button data-view="join" hidden>Rejoindre</button>
+</nav>
+
+<main>
+  <!-- VUE D'ENSEMBLE -->
+  <section id="view-overview" class="view active">
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2">
+      <div class="card"><h3>Sous-thèmes couverts <small>nombre de productions</small></h3><div class="chartbox tall"><canvas id="chartSubs"></canvas></div></div>
+      <div class="card"><h3>Dynamique annuelle</h3><div class="chartbox"><canvas id="chartYears"></canvas></div>
+        <h3 style="margin-top:18px">Organisations marocaines actives par secteur</h3><div id="sectorBars"></div></div>
+    </div>
+    <div class="card"><h3>Organisations marocaines les plus actives</h3><div id="topOrgs"></div></div>
+  </section>
+
+  <!-- THÉMATIQUES : index des sous-thèmes -->
+  <section id="view-themes" class="view">
+    <div class="pagehead">
+      <h2>Thématiques</h2>
+      <p class="muted">Chaque sous-thème a sa page : qui y travaille au Maroc et dans la diaspora, quelles organisations, quels brevets, projets et publications.</p>
+    </div>
+    <div id="themesIndex"></div>
+  </section>
+
+  <!-- PAGE D'UN SOUS-THÈME -->
+  <section id="view-subtheme" class="view"><div id="subPage"></div></section>
+
+  <!-- CARTE -->
+  <section id="view-map" class="view">
+    <div class="toolbar">
+      <div class="seg" id="mapMode">
+        <button data-mode="maroc" class="active">Acteurs au Maroc</button>
+        <button data-mode="diaspora">Diaspora dans le monde</button>
+      </div>
+      <div class="legend" id="mapLegend"></div>
+    </div>
+    <div id="map"></div>
+  </section>
+
+  <!-- EXPERTS -->
+  <section id="view-experts" class="view">
+    <div class="toolbar">
+      <input id="expertQ" type="search" placeholder="Nom, organisation ou mot-clé (ex. argan, dessalement, stunting)…">
+      <select id="expertProfile">
+        <option value="">Maroc + diaspora</option>
+        <option value="maroc">Au Maroc</option>
+        <option value="diaspora">Diaspora & alumni</option>
+        <option value="international">Partenaires internationaux</option>
+        <option value="tous">Tous</option>
+      </select>
+      <select id="expertSector"><option value="">Tous secteurs</option></select>
+      <label class="sortby">Trier par
+        <select id="expertSort">
+          <option value="score">Pertinence</option>
+          <option value="pubs">Publications</option>
+          <option value="patents">Brevets</option>
+          <option value="projects">Projets</option>
+          <option value="cited">Citations</option>
+          <option value="name">Nom (A → Z)</option>
+        </select>
+      </label>
+    </div>
+    <div class="card flush">
+      <div class="tablewrap"><table class="datatable" id="expertTable"></table></div>
+      <div class="pager" id="expertPager"></div>
+    </div>
+  </section>
+
+  <!-- RÉSEAU -->
+  <section id="view-network" class="view">
+    <div class="toolbar">
+      <label class="check"><input type="checkbox" id="netIntl"> Inclure les partenaires internationaux</label>
+      <label>Taille <select id="netN"><option>40</option><option selected>70</option><option>120</option></select></label>
+      <div class="legend" id="netLegend"></div>
+    </div>
+    <p class="muted">Un lien relie deux organisations ayant co-publié, co-porté un projet ou co-déposé un brevet. Liens orange : au moins un projet ou brevet commun. Cliquez sur un nœud pour voir sa fiche.</p>
+    <div id="network"></div>
+  </section>
+
+  <!-- OPPORTUNITÉS -->
+  <section id="view-gaps" class="view">
+    <div class="card">
+      <h3>Matrice des forces et des lacunes</h3>
+      <p class="muted">Pour chaque sous-thème, la plateforme croise la production scientifique, l'implication des entreprises, les projets et la diaspora, puis génère des signaux d'aide à la décision.</p>
+      <div class="tablewrap"><table class="matrix" id="gapTable"></table></div>
+      <p class="muted small" id="gapNote"></p>
+    </div>
+  </section>
+
+  <!-- MATCH -->
+  <section id="view-match" class="view">
+    <div class="card">
+      <h3>Décrivez un défi d'innovation</h3>
+      <p class="muted">La plateforme identifie les sous-thèmes concernés et propose une équipe mixte : chercheurs marocains, recherche publique, entreprises et diaspora.</p>
+      <textarea id="matchText" rows="3" placeholder="Ex. : Réduire la consommation d'eau de l'irrigation des agrumes dans le Souss grâce à des capteurs connectés"></textarea>
+      <div class="examples" id="matchExamples"></div>
+      <button class="primary" id="matchBtn">Proposer une équipe</button>
+    </div>
+    <div id="matchResult"></div>
+  </section>
+
+  <!-- PRODUCTIONS -->
+  <section id="view-outputs" class="view">
+    <div class="toolbar">
+      <div class="seg" id="kindSeg">
+        <button data-kind="" class="active">Tout</button>
+        <button data-kind="publication">Publications</button>
+        <button data-kind="projet">Projets</button>
+        <button data-kind="brevet">Brevets</button>
+      </div>
+      <input id="outputQ" type="search" placeholder="Rechercher dans les titres et résumés…">
+    </div>
+    <div id="outputList"></div>
+  </section>
+
+  <!-- REJOINDRE -->
+  <section id="view-join" class="view">
+    <div class="card narrow">
+      <h3>Rejoindre la cartographie</h3>
+      <p class="muted">Chercheur·e, entreprise, startup, membre de la diaspora : déclarez vos compétences pour être visible et mobilisable sur les défis eau et nutrition du Maroc.</p>
+      <form id="joinForm">
+        <div class="row2">
+          <label>Nom complet *<input name="name" required></label>
+          <label>E-mail * <small>(non affiché publiquement)</small><input name="email" type="email" required></label>
+        </div>
+        <div class="row2">
+          <label>Profil
+            <select name="profile">
+              <option value="maroc">Basé·e au Maroc</option>
+              <option value="diaspora">Membre de la diaspora</option>
+            </select></label>
+          <label>Organisation<input name="org_name" placeholder="Université, entreprise, startup…"></label>
+        </div>
+        <div class="row3">
+          <label>Secteur<select name="sector" id="joinSector"></select></label>
+          <label>Ville<input name="city" placeholder="Agadir, Paris, Montréal…"></label>
+          <label>Pays (code ISO)<input name="country" value="MA" maxlength="2"></label>
+        </div>
+        <fieldset><legend>Thèmes et sous-thèmes *</legend><div id="joinThemes"></div></fieldset>
+        <label>Compétences, projets, brevets, offres de collaboration
+          <textarea name="description" rows="4"></textarea></label>
+        <label>Site web / LinkedIn / ORCID<input name="url"></label>
+        <button class="primary" type="submit">Enregistrer mon profil</button>
+        <p id="joinMsg"></p>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div id="sourcesInfo"></div>
+  <p>POC : publications <a href="https://openalex.org" target="_blank" rel="noopener">OpenAlex</a> (CC0), projets <a href="https://cordis.europa.eu" target="_blank" rel="noopener">CORDIS</a> (UE), brevets PCT et nationaux d'inventeurs marocains (extraction PATENTSCOPE + EPO OPS). Liens vers Espacenet.</p>
+</footer>
+
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <button class="close" id="drawerClose" aria-label="Fermer">×</button>
+  <div id="drawerBody"></div>
+</aside>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/vis-network@9.1.9/standalone/umd/vis-network.min.js" integrity="sha384-yxKDWWf0wwdUj/gPeuL11czrnKFQROnLgY8ll7En9NYoXibgg3C6NK/UDHNtUgWJ" crossorigin="anonymous"></script>
+<script src="vendor/sql-wasm.js"></script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

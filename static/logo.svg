@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Atlas">
+  <!-- Étoile à 8 branches (khatam du zellige, aussi rose des vents) : carré bleu pierre + carré bleu
+       égyptien pivoté de 45°, fenêtre octogonale et nœud central (la mise en relation des compétences) -->
+  <rect x="13" y="13" width="38" height="38" fill="#6F8FA3"/>
+  <rect x="13" y="13" width="38" height="38" fill="#1034A6" transform="rotate(45 32 32)"/>
+  <polygon points="38.3,16.8 47.2,25.7 47.2,38.3 38.3,47.2 25.7,47.2 16.8,38.3 16.8,25.7 25.7,16.8" fill="#FFFFFF"/>
+  <polygon points="36.62,33.91 33.91,36.62 30.09,36.62 27.38,33.91 27.38,30.09 30.09,27.38 33.91,27.38 36.62,30.09" fill="#1034A6"/>
+</svg>
