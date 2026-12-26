@@ -274,6 +274,8 @@
       if (q.kind) { where.push("o.kind=?"); params.push(q.kind); }
       if (q.q) { where.push("(o.title LIKE ? OR o.abstract LIKE ?)"); params.push(`%${q.q}%`, `%${q.q}%`); }
       const limit = clamp(toInt(q.limit, 60), 1, 200);
+      const offset = Math.max(0, toInt(q.offset, 0));
+      const total = scalar(`SELECT COUNT(*) FROM outputs o WHERE ${where.join(" AND ")}`, params);
       const results = rows(`
         SELECT o.id, o.kind, o.title, o.year, o.url, o.cited, o.source, o.is_demo, o.extra,
           (SELECT GROUP_CONCAT(g.name, ' · ') FROM output_orgs oo JOIN orgs g ON g.id=oo.org_id
@@ -281,8 +283,8 @@
           (SELECT COUNT(*) FROM output_orgs oo WHERE oo.output_id=o.id) n_orgs,
           (SELECT GROUP_CONCAT(st, '|') FROM (SELECT DISTINCT t.subtheme st FROM tags t WHERE t.entity='output' AND t.entity_id=o.id)) subthemes
         FROM outputs o WHERE ${where.join(" AND ")}
-        ORDER BY o.year DESC, o.cited DESC LIMIT ?`, [COUNTRY, ...params, limit]);
-      return { results };
+        ORDER BY o.year DESC, o.cited DESC LIMIT ? OFFSET ?`, [COUNTRY, ...params, limit, offset]);
+      return { total, offset, limit, results };
     }
 
     /* Réseau de collaboration entre organisations (co-publications, co-projets, co-brevets) */

@@ -76,8 +76,9 @@ async function init() {
   $("#expertQ").oninput = debounce(expReset);
   ["#expertProfile", "#expertSector"].forEach((s) => ($(s).onchange = expReset));
   $("#expertSort").onchange = (e) => { state.expSort = e.target.value; expReset(); };
-  $("#outputQ").oninput = debounce(loadOutputs);
-  segment("#kindSeg", "kind", loadOutputs);
+  const outReset = () => { state.outPage = 0; loadOutputs(); };
+  $("#outputQ").oninput = debounce(outReset);
+  segment("#kindSeg", "kind", outReset);
   segment("#mapMode", "mapMode", loadMap);
   $("#netIntl").onchange = loadNetwork; $("#netN").onchange = loadNetwork;
   $("#drawerClose").onclick = closeDrawer;
@@ -140,7 +141,7 @@ function fillSubthemes() {
 }
 
 function refresh() {
-  state.expPage = 0;   // un changement de vue ou de filtre global repart de la page 1
+  state.expPage = 0; state.outPage = 0;   // un changement de vue ou de filtre global repart de la page 1
   ({ overview: loadOverview, themes: loadThemes, subtheme: loadSubtheme, map: loadMap, experts: loadExperts,
      network: loadNetwork, gaps: loadGaps, outputs: loadOutputs }[state.view] || (() => {}))();
 }
@@ -153,12 +154,12 @@ async function loadOverview() {
   const nEnt = (s.orgs_by_sector.find((r) => r.sector === "Entreprise") || {}).n || 0;
   $("#kpis").innerHTML = [
     [k.publication, "Publications", "affiliation marocaine, depuis 2016"],
-    [k.projet, "Projets collaboratifs", "Horizon 2020 / Horizon Europe"],
+    [k.projet, "Projets collaboratifs", ""],
     [k.brevet, "Brevets", "PCT + dépôts nationaux", "warm"],
     [ppl.maroc, "Chercheur·es au Maroc", "auteurs actifs sur le thème"],
-    [ppl.diaspora, "Diaspora & alumni", "carrière débutée au Maroc", "accent"],
+    [ppl.diaspora, "Diaspora & alumni", "", "accent"],
     [nOrgs, "Organisations marocaines", `dont ${nEnt} entreprises`],
-  ].map(([v, l, sub, cls]) => `<div class="kpi ${cls || ""}"><div class="v">${fmt(v)}</div><div class="l">${l}</div><div class="s">${sub}</div></div>`).join("");
+  ].map(([v, l, sub, cls]) => `<div class="kpi ${cls || ""}"><div class="v">${fmt(v)}</div><div class="l">${l}</div>${sub ? `<div class="s">${sub}</div>` : ""}</div>`).join("");
 
   // sous-thèmes
   const subs = s.subthemes.filter((r) => !state.subtheme || r.subtheme === state.subtheme);
@@ -486,14 +487,29 @@ async function runMatch() {
 
 /* ------------------------------------------------------------ productions */
 async function loadOutputs() {
-  const d = await api("outputs", { ...filt(), kind: state.kind, q: $("#outputQ").value.trim(), limit: 80 });
-  $("#outputList").innerHTML = `<div class="olist">${d.results.map((o) => {
-    const x = JSON.parse(o.extra || "{}");
-    return `<div class="item"><span class="badge ${o.kind}">${KIND_LABEL[o.kind]}</span>${demoBadge(o)}
-      <div class="t">${o.url ? `<a href="${safeUrl(o.url)}" target="_blank" rel="noopener">${esc(o.title)}</a>` : esc(o.title)}</div>
-      <div class="m">${esc(o.year || "")} · ${esc(o.source)}${o.cited != null ? ` · ${fmt(o.cited)} citations` : ""}${x.programme ? ` · ${o.n_orgs} partenaires` : ""}
-      ${o.orgs_ma ? ` · <b>Maroc :</b> ${esc(o.orgs_ma)}` : ""}</div><div>${tags((o.subthemes || "").split("|"))}</div></div>`;
-  }).join("") || '<div class="empty">Aucun résultat.</div>'}</div>`;
+  const size = state.outSize || 50, page = state.outPage || 0;
+  const d = await api("outputs", { ...filt(), kind: state.kind, q: $("#outputQ").value.trim(), limit: size, offset: page * size });
+  // liste « A · B · C » -> deux premiers noms + « +n »
+  const short = (s) => { const l = (s || "").split(" · ").filter(Boolean);
+    return l.length ? esc(l.slice(0, 2).join(" · ")) + (l.length > 2 ? `<span class="more">+${l.length - 2}</span>` : "") : '<span class="muted">—</span>'; };
+  $("#outputTable").innerHTML = `<thead><tr><th>Type</th><th>Titre</th><th class="num">Année</th><th>Organisations marocaines</th>
+      <th>Domaines</th><th class="num">Citations</th></tr></thead><tbody>
+    ${d.results.map((o) => {
+      const x = JSON.parse(o.extra || "{}");
+      const subs = (o.subthemes || "").split("|").filter(Boolean);
+      return `<tr><td><span class="badge ${o.kind}">${KIND_LABEL[o.kind]}</span>${demoBadge(o)}</td>
+        <td class="otitle">${o.url ? `<a href="${safeUrl(o.url)}" target="_blank" rel="noopener">${esc(o.title)}</a>` : esc(o.title)}
+          <div class="m">${esc(o.source)}${x.programme ? ` · ${o.n_orgs} partenaires` : ""}</div></td>
+        <td class="num">${esc(o.year || "")}</td>
+        <td>${short(o.orgs_ma || (o.kind === "brevet" ? x.applicant : ""))}</td>
+        <td class="domains">${tags(subs.slice(0, 2))}${subs.length > 2 ? `<span class="more">+${subs.length - 2}</span>` : ""}</td>
+        <td class="num">${o.kind === "publication" && o.cited != null ? fmt(o.cited) : "—"}</td></tr>`;
+    }).join("") || `<tr><td colspan="6" class="empty">Aucun résultat.</td></tr>`}</tbody>`;
+  renderPager($("#outputPager"), d.total, page, size, (p, newSize) => {
+    if (newSize) state.outSize = newSize;
+    state.outPage = p; loadOutputs();
+    $("#view-outputs").scrollIntoView({ block: "start" });
+  });
 }
 
 /* ------------------------------------------------------------ fiches (tiroir) */
