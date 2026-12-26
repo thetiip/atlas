@@ -479,7 +479,7 @@
   /* Navigateur : charge sql.js, la configuration et la base compressée */
   async function load(base = "") {
     const fetchOk = async (url) => {
-      const r = await fetch(base + url);
+      const r = await fetch(base + url, { cache: "no-cache" });  // revalidé à chaque visite : données toujours à jour
       if (!r.ok) throw new Error(`${url} : HTTP ${r.status}`);
       return r;
     };

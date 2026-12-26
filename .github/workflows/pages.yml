@@ -23,6 +23,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/configure-pages@v6
+      # Ajoute l'empreinte de chaque fichier à son URL : le navigateur ne mélange jamais
+      # une nouvelle page avec d'anciens scripts gardés en cache
+      - name: Versionner les fichiers
+        working-directory: static
+        run: |
+          for f in style.css vendor/sql-wasm.js api.js app.js; do
+            v=$(sha256sum "$f" | cut -c1-10)
+            grep -q "\"$f\"" index.html || { echo "$f absent de index.html"; exit 1; }
+            sed -i "s#\"$f\"#\"$f?v=$v\"#" index.html
+          done
+          grep -o '"[a-z/-]*\.\(js\|css\)?v=[0-9a-f]*"' index.html
       - uses: actions/upload-pages-artifact@v5
         with:
           path: static
