@@ -59,6 +59,7 @@ async function init() {
   fillSubthemes();
   $("#subthemeSelect").onchange = (e) => {
     state.subtheme = e.target.value;
+    closeSheets();
     if (["themes", "subtheme"].includes(state.view) && state.subtheme) location.hash = subLink(state.theme || themeOf(state.subtheme), state.subtheme);
     else refresh();
   };
@@ -82,8 +83,9 @@ async function init() {
   segment("#mapMode", "mapMode", loadMap);
   $("#netIntl").onchange = loadNetwork; $("#netN").onchange = loadNetwork;
   $("#drawerClose").onclick = closeDrawer;
-  document.addEventListener("keydown", (e) => e.key === "Escape" && closeDrawer());
-  initMatch(); initJoin();
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeDrawer(); closeSheets(); } });
+  initMatch(); initJoin(); initMobileNav();
+  if (isMobile()) $("#expertQ").placeholder = "Nom, organisation ou mot-clé…";
 
   const by = state.meta.sources.by_kind;
   $("#sourcesInfo").innerHTML = "Sources chargées : " + by.map((r) =>
@@ -94,7 +96,7 @@ async function init() {
 
 /* Routeur : #<vue> ou #sous-theme/<thème>/<sous-thème> */
 function route() {
-  closeDrawer();
+  closeDrawer(); closeSheets();
   const h = location.hash.slice(1);
   if (h.startsWith("sous-theme/")) {
     const parts = h.split("/");
@@ -119,6 +121,8 @@ function showView(view) {
   if (view !== "subtheme") document.title = "Atlas · des compétences du Maroc";
   const tab = view === "subtheme" ? "themes" : view;
   document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("active", x.dataset.view === tab));
+  document.querySelectorAll("#bottomnav button").forEach((x) => x.classList.toggle("active",
+    x.dataset.view === tab || (x.dataset.more !== undefined && MORE_VIEWS.includes(tab))));
   window.scrollTo(0, 0);
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
   refresh();
@@ -142,8 +146,58 @@ function fillSubthemes() {
 
 function refresh() {
   state.expPage = 0; state.outPage = 0;   // un changement de vue ou de filtre global repart de la page 1
+  updateFilterLabel();
   ({ overview: loadOverview, themes: loadThemes, subtheme: loadSubtheme, map: loadMap, experts: loadExperts,
      network: loadNetwork, gaps: loadGaps, outputs: loadOutputs }[state.view] || (() => {}))();
+}
+
+/* ------------------------------------------------------------ navigation mobile */
+// Vues regroupées sous « Plus » dans la barre du bas
+const MORE_VIEWS = ["map", "network", "outputs"];
+const isMobile = () => window.matchMedia("(max-width: 760px)").matches;
+function openSheet(sel) {
+  closeSheets();
+  $(sel).classList.add("open");
+  $("#scrim").hidden = false;
+  document.body.classList.add("sheet-open");
+}
+function closeSheets() {
+  document.querySelectorAll("#filters.open, .sheet.open").forEach((x) => x.classList.remove("open"));
+  $("#scrim").hidden = true;
+  document.body.classList.remove("sheet-open");
+}
+function initMobileNav() {
+  // Sur mobile, le panneau des filtres sort de l'en-tête : sinon l'en-tête (position sticky)
+  // l'enferme dans son plan d'empilement et le fond assombri passe par-dessus
+  const mq = window.matchMedia("(max-width: 760px)"), filters = $("#filters");
+  const placeFilters = () => { closeSheets(); (mq.matches ? document.body : $(".top")).appendChild(filters); };
+  mq.addEventListener("change", placeFilters); placeFilters();
+  $("#bottomnav").onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.more !== undefined) return openSheet("#moreSheet");
+    location.hash = b.dataset.view;
+  };
+  $("#moreSheet").onclick = (e) => {
+    const b = e.target.closest("[data-view]"); if (!b) return;
+    closeSheets(); location.hash = b.dataset.view;
+  };
+  $("#filterBtn").onclick = () => openSheet("#filters");
+  document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = closeSheets));
+  $("#scrim").onclick = closeSheets;
+}
+function updateFilterLabel() {
+  const theme = state.theme ? state.meta.themes[state.theme].label : "Eau + Nutrition";
+  $("#filterLabel").textContent = state.subtheme || theme;
+  $("#filterBtn").classList.toggle("on", Boolean(state.theme || state.subtheme));
+}
+// Coupe un libellé long en lignes (axes de graphiques sur petit écran)
+function wrapLabel(text, max = 18) {
+  const lines = [""];
+  text.split(" ").forEach((w) => {
+    const cur = lines[lines.length - 1];
+    if (cur && (cur + " " + w).length > max) lines.push(w); else lines[lines.length - 1] = cur ? cur + " " + w : w;
+  });
+  return lines.length > 1 ? lines : text;
 }
 
 /* ------------------------------------------------------------ vue d'ensemble */
@@ -166,10 +220,10 @@ async function loadOverview() {
   const subLabel = (r) => (r.subtheme.startsWith("Autre") && !state.theme ? `Autre (${state.meta.themes[r.theme].label.toLowerCase()})` : r.subtheme);
   drawChart("chartSubs", {
     type: "bar",
-    data: { labels: subs.map(subLabel), datasets: [{ data: subs.map((r) => r.n),
+    data: { labels: subs.map(subLabel).map((l) => (isMobile() ? wrapLabel(l) : l)), datasets: [{ data: subs.map((r) => r.n),
       backgroundColor: subs.map((r) => (r.theme === "eau" ? PAL.egyptian : PAL.stone)), borderRadius: 0, barPercentage: 0.7 }] },
     options: { indexAxis: "y", plugins: { legend: { display: false } }, maintainAspectRatio: false,
-      scales: { x: { grid: { color: PAL.grid }, border: { display: false } }, y: { grid: { display: false }, ticks: { color: PAL.ink } } },
+      scales: { x: { grid: { color: PAL.grid }, border: { display: false } }, y: { grid: { display: false }, ticks: { color: PAL.ink, autoSkip: false } } },
       onHover: (e, el) => { e.native.target.style.cursor = el[0] ? "pointer" : "default"; },
       onClick: (_, el) => { if (el[0]) location.hash = subLink(subs[el[0].index].theme, subs[el[0].index].subtheme); } },
   });
@@ -191,10 +245,10 @@ async function loadOverview() {
     <div class="track"><div class="fill" style="width:${(100 * r.n) / max}%;background:${SECTOR_COLORS[r.sector] || PAL.edge}"></div></div>
     <b class="num">${r.n}</b></div>`).join("")}</div>`;
   // top orgs
-  $("#topOrgs").innerHTML = `<div class="tablewrap"><table><thead><tr><th>Organisation</th><th>Secteur</th><th>Ville</th>
+  $("#topOrgs").innerHTML = `<div class="tablewrap"><table class="rtable"><thead><tr><th>Organisation</th><th>Secteur</th><th>Ville</th>
     <th class="num">Publications</th><th class="num">Projets</th><th class="num">Brevets</th></tr></thead><tbody>
-    ${s.top_orgs.map((o) => `<tr class="click" data-org="${esc(o.id)}"><td><b>${esc(o.name)}</b></td><td>${esc(o.sector)}</td>
-    <td>${esc(o.city || "")}</td><td class="num">${fmt(o.pubs)}</td><td class="num">${fmt(o.projets)}</td><td class="num">${fmt(o.brevets)}</td></tr>`).join("")}
+    ${s.top_orgs.map((o) => `<tr class="click" data-org="${esc(o.id)}"><td><b>${esc(o.name)}</b></td><td class="sub">${esc(o.sector)}</td>
+    <td class="sub">${esc(o.city || "")}</td><td class="num" data-label="publ.">${fmt(o.pubs)}</td><td class="num" data-label="projets">${fmt(o.projets)}</td><td class="num" data-label="brevets">${fmt(o.brevets)}</td></tr>`).join("")}
     </tbody></table></div>`;
   bindOpeners($("#topOrgs"));
 }
@@ -259,8 +313,8 @@ async function loadExperts() {
       <td><b>${esc(p.name)}</b>${p.profile !== "maroc" ? " " + profileBadge(p) : ""}</td>
       <td>${esc(p.org_name || "—")}<span class="muted">${p.city ? " · " + esc(p.city) : ""}${p.profile !== "maroc" && p.country ? " · " + esc(p.country) : ""}</span></td>
       <td class="domains">${tags(p.subthemes.slice(0, 2))}${p.subthemes.length > 2 ? `<span class="more">+${p.subthemes.length - 2}</span>` : ""}</td>
-      <td class="num">${fmt(p.n_pubs)}</td><td class="num">${fmt(p.n_patents)}</td><td class="num">${fmt(p.n_projects)}</td>
-      <td class="num">${p.n_theme ? fmt(p.cited_theme) : "—"}</td></tr>`).join("")
+      <td class="num" data-label="publ.">${fmt(p.n_pubs)}</td><td class="num" data-label="brevets">${fmt(p.n_patents)}</td><td class="num" data-label="projets">${fmt(p.n_projects)}</td>
+      <td class="num${p.n_theme ? "" : " na"}" data-label="citations">${p.n_theme ? fmt(p.cited_theme) : "—"}</td></tr>`).join("")
       || `<tr><td colspan="${EXPERT_COLS.length}" class="empty">Aucun résultat.</td></tr>`}</tbody>`;
   $("#expertTable").querySelectorAll("th.sortable").forEach((th) => th.onclick = () => {
     state.expSort = state.expSort === th.dataset.sort ? "score" : th.dataset.sort;  // 2e clic : retour à la pertinence
@@ -331,8 +385,8 @@ async function loadGaps() {
   rows.forEach((r) => {
     if (r.theme !== cur) { cur = r.theme; html += `<tr class="theme-row"><td colspan="${cols.length + 2}">${esc(state.meta.themes[cur].label)}</td></tr>`; }
     html += `<tr><td><a href="${subLink(r.theme, r.subtheme)}">${esc(r.subtheme)}</a></td>
-      ${cols.map(([k]) => `<td class="heat" style="${heat(k, r[k])}">${fmt(r[k])}</td>`).join("")}
-      <td>${r.signals.map(([t, txt]) => `<span class="sig ${t}">${esc(txt)}</span>`).join("") || '<span class="muted small">—</span>'}</td></tr>`;
+      ${cols.map(([k, l]) => `<td class="heat" data-label="${esc(l)}" style="${heat(k, r[k])}">${fmt(r[k])}</td>`).join("")}
+      <td class="sigs">${r.signals.map(([t, txt]) => `<span class="sig ${t}">${esc(txt)}</span>`).join("") || '<span class="muted small">—</span>'}</td></tr>`;
   });
   $("#gapTable").innerHTML = html + "</tbody>";
   $("#gapNote").textContent = d.note;
@@ -373,13 +427,13 @@ async function loadSubtheme() {
       <li data-org="${esc(o.id)}"><span class="rname">${esc(o.name)}</span><span class="rmeta">${esc(o.city || "")}</span>
       <span class="rnum">${fmt(o.pubs)} p · ${fmt(o.brevets)} b · ${fmt(o.projets)} pr</span></li>`).join("")}</ol>`
     : `<p class="gapnote">${empty}</p>`;
-  const expertRows = (list, diaspora) => `<table class="compact"><thead><tr><th>Expert·e</th><th>Organisation</th>
+  const expertRows = (list, diaspora) => `<table class="compact rtable"><thead><tr><th>Expert·e</th><th>Organisation</th>
       ${diaspora ? '<th class="num" title="Ensemble de sa carrière (OpenAlex)">Travaux (carrière)</th><th class="num">Citations (carrière)</th>'
                  : '<th class="num">Publ.</th><th class="num">Brevets</th><th class="num">Citations</th>'}</tr></thead><tbody>
       ${list.map((p) => `<tr class="click" data-person="${esc(p.id)}"><td><b>${esc(p.name)}</b></td>
         <td>${esc(p.org_name || "—")}${diaspora && p.country ? ` <span class="muted">(${esc(p.country)})</span>` : ""}</td>
-        ${diaspora ? `<td class="num">${fmt(p.works_total)}</td>` : `<td class="num">${fmt(p.n_pubs)}</td><td class="num">${fmt(p.n_patents)}</td>`}
-        <td class="num">${fmt(diaspora ? p.cited_total : p.cited_theme)}</td></tr>`).join("")
+        ${diaspora ? `<td class="num" data-label="travaux">${fmt(p.works_total)}</td>` : `<td class="num" data-label="publ.">${fmt(p.n_pubs)}</td><td class="num" data-label="brevets">${fmt(p.n_patents)}</td>`}
+        <td class="num" data-label="citations">${fmt(diaspora ? p.cited_total : p.cited_theme)}</td></tr>`).join("")
       || `<tr><td colspan="5" class="muted">Personne d'identifié.</td></tr>`}</tbody></table>`;
   const outList = (list, empty) => list.length ? `<ul class="plain">${list.map((o) => {
       const x = JSON.parse(o.extra || "{}");
@@ -497,13 +551,13 @@ async function loadOutputs() {
     ${d.results.map((o) => {
       const x = JSON.parse(o.extra || "{}");
       const subs = (o.subthemes || "").split("|").filter(Boolean);
-      return `<tr><td><span class="badge ${o.kind}">${KIND_LABEL[o.kind]}</span>${demoBadge(o)}</td>
+      return `<tr><td class="otype"><span class="badge ${o.kind}">${KIND_LABEL[o.kind]}</span>${demoBadge(o)}</td>
         <td class="otitle">${o.url ? `<a href="${safeUrl(o.url)}" target="_blank" rel="noopener">${esc(o.title)}</a>` : esc(o.title)}
           <div class="m">${esc(o.source)}${x.programme ? ` · ${o.n_orgs} partenaires` : ""}</div></td>
-        <td class="num">${esc(o.year || "")}</td>
-        <td>${short(o.orgs_ma || (o.kind === "brevet" ? x.applicant : ""))}</td>
+        <td class="num oyear">${esc(o.year || "")}</td>
+        <td class="oorgs">${short(o.orgs_ma || (o.kind === "brevet" ? x.applicant : ""))}</td>
         <td class="domains">${tags(subs.slice(0, 2))}${subs.length > 2 ? `<span class="more">+${subs.length - 2}</span>` : ""}</td>
-        <td class="num">${o.kind === "publication" && o.cited != null ? fmt(o.cited) : "—"}</td></tr>`;
+        ${o.kind === "publication" && o.cited != null ? `<td class="num" data-label="citations">${fmt(o.cited)}</td>` : '<td class="num na">—</td>'}</tr>`;
     }).join("") || `<tr><td colspan="6" class="empty">Aucun résultat.</td></tr>`}</tbody>`;
   renderPager($("#outputPager"), d.total, page, size, (p, newSize) => {
     if (newSize) state.outSize = newSize;
