@@ -1,4 +1,4 @@
-# Atlas des compétences du Maroc (POC)
+# Atlas des compétences du Maroc 
 
 Premier périmètre : **eau & nutrition**. La plateforme est générique : d'autres thèmes (énergie, santé, agritech…) s'ajoutent dans `ingest/config.py`.
 
